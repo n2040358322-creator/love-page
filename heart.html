@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#03020a">
+  <title>520</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f8fbff;
+      --blue: #54c6ff;
+      --violet: #b68cff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #03020a;
+      font-family: "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      letter-spacing: 0;
+      touch-action: manipulation;
+      user-select: none;
+    }
+
+    body::before {
+      position: fixed;
+      inset: 0;
+      content: "";
+      background:
+        radial-gradient(circle at 50% 44%, rgba(93, 112, 255, .16), transparent 31%),
+        radial-gradient(circle at 22% 70%, rgba(84, 198, 255, .10), transparent 34%),
+        radial-gradient(circle at 80% 20%, rgba(182, 140, 255, .13), transparent 30%),
+        linear-gradient(180deg, #05030c 0%, #08071a 48%, #03020a 100%);
+      pointer-events: none;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .seal,
+    .hint {
+      position: fixed;
+      left: 0;
+      right: 0;
+      z-index: 2;
+      color: rgba(226, 238, 255, .76);
+      text-align: center;
+      text-shadow: 0 0 18px rgba(182, 140, 255, .45);
+      pointer-events: none;
+      transition: opacity .5s ease, transform .5s ease;
+    }
+
+    .seal {
+      top: max(22px, env(safe-area-inset-top));
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .hint {
+      bottom: max(30px, env(safe-area-inset-bottom));
+      display: grid;
+      gap: 8px;
+      padding: 0 24px;
+    }
+
+    .hint strong {
+      color: rgba(248, 251, 255, .88);
+      font-size: 17px;
+      font-weight: 500;
+      line-height: 1.45;
+    }
+
+    .hint span {
+      color: rgba(190, 211, 255, .58);
+      font-size: 12px;
+      animation: breathe 3.6s ease-in-out infinite;
+    }
+
+    body.started .hint {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    @keyframes breathe {
+      0%, 100% { opacity: .35; }
+      50% { opacity: .95; }
+    }
+
+    @media (min-width: 720px) {
+      .seal {
+        font-size: 14px;
+      }
+
+      .hint strong {
+        font-size: 21px;
+      }
+
+      .hint span {
+        font-size: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-label="520 love scene"></canvas>
+  <div class="seal">MAY 20 · FOR YOU</div>
+  <div class="hint">
+    <strong>&#20170;&#22825;&#26377;&#19968;&#20010;&#23567;&#23567;&#30340;&#24778;&#21916;&#32473;&#20320;</strong>
+    <span>&#36731;&#35302;&#23631;&#24149;&#24320;&#22987;</span>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const bgCanvas = document.createElement("canvas");
+    const bgCtx = bgCanvas.getContext("2d", { alpha: false });
+    const DPR_MAX = 1;
+    const COUNTDOWN_DURATION = 3600;
+    const MESSAGE_DELAY = 500;
+    const MESSAGE_DURATION = 2400;
+    const rain = [];
+    const stars = [];
+    const heartParticles = [];
+    const digitMaps = {
+      3: ["11110", "00011", "00011", "01110", "00011", "00011", "11110"],
+      2: ["11110", "00011", "00011", "00110", "01100", "11000", "11111"],
+      1: ["00100", "01100", "00100", "00100", "00100", "00100", "11111"]
+    };
+    const messages = [
+      { text: "\u5b9d\u5b9d", size: 0.088, weight: 700 },
+      { text: "\u6211\u7231\u4f60", size: 0.088, weight: 700 },
+      { text: "I LOVE YOU", size: 0.076, weight: 700 },
+      { text: "\u4e0d\u53ea\u662f520\uff0c\u662f\u4ee5\u540e\u7684\u6bcf\u4e00\u5929", size: 0.048, weight: 560 },
+      { text: "\u4f60\u662f\u6211\u504f\u7231\u7684\u7b54\u6848", size: 0.058, weight: 700 },
+      { text: "\u613f\u6211\u4eec\u6c38\u8fdc\u6709\u8bdd\u53ef\u8bf4\uff0c\u6709\u8def\u53ef\u8d70\uff0c\u6709\u7231\u53ef\u671f", size: 0.038, weight: 560 },
+      { text: "\u4eca\u5929\u7684\u98ce\u5f88\u8f7b\uff0c\u6211\u5f88\u60f3\u4f60", size: 0.048, weight: 560 }
+    ];
+    const HEART_POINTS = Array.from({ length: 181 }, (_, i) => {
+      const t = Math.PI * 2 * i / 180;
+      return {
+        x: 16 * Math.sin(t) ** 3,
+        y: 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)
+      };
+    });
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let heartScale = 1;
+    let sequenceStart = 0;
+    let revealStart = 0;
+    let textCacheKey = "";
+    let textCacheLines = [];
+
+    function resize() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      bgCanvas.width = canvas.width;
+      bgCanvas.height = canvas.height;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      heartScale = Math.min(width, height) * (width < 540 ? 0.024 : 0.029);
+      renderBackground();
+      seedScene();
+    }
+
+    function rand(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function easeOut(value) {
+      return 1 - Math.pow(1 - clamp(value, 0, 1), 3);
+    }
+
+    function easeInOut(value) {
+      const v = clamp(value, 0, 1);
+      return v < .5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2;
+    }
+
+    function heartPoint(t, scale = heartScale) {
+      const x = 16 * Math.sin(t) ** 3;
+      const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+      return {
+        x: width / 2 + x * scale,
+        y: height * 0.46 - y * scale
+      };
+    }
+
+    function seedScene() {
+      rain.length = 0;
+      stars.length = 0;
+      heartParticles.length = 0;
+
+      const rainColumns = Math.round(Math.min(38, Math.max(18, width / 42)));
+      for (let i = 0; i < rainColumns; i += 1) {
+        rain.push({
+          x: (i + Math.random() * .7) * width / rainColumns,
+          y: rand(-height, height),
+          speed: rand(.75, 1.45),
+          size: rand(12, 19),
+          gap: rand(24, 38),
+          length: Math.round(rand(7, 14)),
+          alpha: rand(.07, .3),
+          phase: rand(0, Math.PI * 2),
+          drift: rand(-.08, .08)
+        });
+      }
+
+      const starCount = Math.round(Math.min(76, Math.max(32, width * height / 15000)));
+      for (let i = 0; i < starCount; i += 1) {
+        stars.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          size: rand(.35, 1.8),
+          phase: rand(0, Math.PI * 2),
+          speed: rand(.25, .8)
+        });
+      }
+
+      const particleCount = Math.round(Math.min(185, Math.max(96, width * height / 7600)));
+      for (let i = 0; i < particleCount; i += 1) {
+        const t = Math.PI * 2 * (i / particleCount);
+        const layer = rand(.72, 1.05);
+        const point = heartPoint(t, heartScale * layer);
+        heartParticles.push({
+          homeX: point.x + rand(-4, 4),
+          homeY: point.y + rand(-4, 4),
+          x: width / 2 + rand(-width * .42, width * .42),
+          y: height / 2 + rand(-height * .35, height * .35),
+          vx: 0,
+          vy: 0,
+          size: rand(.8, 1.9),
+          phase: rand(0, Math.PI * 2)
+        });
+      }
+    }
+
+    function renderBackground() {
+      const bg = bgCtx.createRadialGradient(width / 2, height * .45, 0, width / 2, height * .45, Math.max(width, height) * .8);
+      bg.addColorStop(0, "rgba(32, 48, 112, .28)");
+      bg.addColorStop(.46, "rgba(7, 8, 28, .92)");
+      bg.addColorStop(1, "rgba(3, 2, 10, 1)");
+      bgCtx.fillStyle = bg;
+      bgCtx.fillRect(0, 0, width, height);
+    }
+
+    function drawBackground(now) {
+      ctx.drawImage(bgCanvas, 0, 0, width, height);
+
+      for (const star of stars) {
+        const alpha = .08 + Math.sin(now * .001 * star.speed + star.phase) * .06;
+        ctx.fillStyle = `rgba(190, 220, 255, ${Math.max(.025, alpha)})`;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawRain(now) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(74, 190, 255, .72)";
+      const chars = "ILOVEYOU";
+
+      for (const column of rain) {
+        column.y += column.speed;
+        column.x += column.drift;
+        if (column.y - column.length * column.gap > height + 80) {
+          column.y = rand(-height * .65, -40);
+          column.x = rand(0, width);
+          column.speed = rand(.75, 1.45);
+          column.alpha = rand(.07, .3);
+        }
+
+        ctx.font = `600 ${column.size}px "SF Pro Display", "PingFang SC", sans-serif`;
+        for (let i = 0; i < column.length; i += 1) {
+          const y = column.y - i * column.gap;
+          if (y < -50 || y > height + 50) continue;
+          const char = chars[(i + Math.floor(now * .004 + column.phase * 10)) % chars.length];
+          const fade = 1 - i / column.length;
+          const blink = .45 + (Math.sin(now * .0038 + column.phase + i * .75) + 1) * .33;
+          const alpha = column.alpha * fade * blink;
+          ctx.fillStyle = `rgba(90, 198, 255, ${alpha})`;
+          ctx.shadowBlur = i === 0 ? 4 : 0;
+          ctx.fillText(char, column.x, y);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawHeart(now) {
+      const revealBoost = revealStart ? clamp((now - revealStart) / 900, 0, 1) : 0;
+      const beat = 1 + Math.sin(now * .003) * .024 + revealBoost * .03;
+      const centerX = width / 2;
+      const centerY = height * .46;
+      const glow = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, heartScale * 24);
+      glow.addColorStop(0, "rgba(88, 198, 255, .18)");
+      glow.addColorStop(.4, "rgba(58, 155, 255, .11)");
+      glow.addColorStop(1, "rgba(58, 155, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, heartScale * 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = `rgba(88, 198, 255, ${.42 + revealBoost * .16})`;
+      ctx.beginPath();
+      for (const particle of heartParticles) {
+        const pulseX = (particle.homeX - centerX) * (beat - 1);
+        const pulseY = (particle.homeY - centerY) * (beat - 1);
+        const targetX = particle.homeX + pulseX + Math.cos(now * .001 + particle.phase) * .35;
+        const targetY = particle.homeY + pulseY + Math.sin(now * .0012 + particle.phase) * .35;
+        particle.vx += (targetX - particle.x) * .026;
+        particle.vy += (targetY - particle.y) * .026;
+        particle.vx *= .82;
+        particle.vy *= .82;
+        particle.x += particle.vx;
+        particle.y += particle.vy;
+
+        const size = particle.size * (.88 + Math.sin(now * .002 + particle.phase) * .12);
+        ctx.moveTo(particle.x + size, particle.y);
+        ctx.arc(particle.x, particle.y, size, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawDottedDigit(num, now, progress) {
+      const map = digitMaps[num];
+      if (!map) return;
+
+      const rows = map.length;
+      const cols = map[0].length;
+      const dot = Math.min(width / 31, height / 28, 19);
+      const gap = dot * 1.82;
+      const startX = width / 2 - (cols - 1) * gap / 2;
+      const startY = height / 2 - (rows - 1) * gap / 2;
+      const intro = easeOut(progress / .2);
+      const outro = 1 - easeInOut((progress - .72) / .24);
+      const alpha = clamp(Math.min(intro, outro), 0, 1);
+      const scale = .72 + intro * .32 + Math.sin(progress * Math.PI) * .08 + (1 - outro) * .12;
+      const yShift = (1 - intro) * 36 - (1 - outro) * 30;
+      const rotate = (1 - intro) * -.08 + (1 - outro) * .08;
+
+      ctx.save();
+      ctx.translate(width / 2, height / 2 + yShift);
+      ctx.rotate(rotate);
+      ctx.scale(scale, scale);
+      ctx.translate(-width / 2, -height / 2);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.shadowColor = "rgba(255, 255, 255, .96)";
+      ctx.shadowBlur = 14;
+
+      const bloom = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, dot * 8);
+      bloom.addColorStop(0, `rgba(92, 205, 255, ${alpha * .24})`);
+      bloom.addColorStop(1, "rgba(92, 205, 255, 0)");
+      ctx.fillStyle = bloom;
+      ctx.beginPath();
+      ctx.arc(width / 2, height / 2, dot * 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let y = 0; y < rows; y += 1) {
+        for (let x = 0; x < cols; x += 1) {
+          if (map[y][x] !== "1") continue;
+          const delay = (x + y) * .018;
+          const appear = easeOut((progress - delay) / .28);
+          if (appear <= 0) continue;
+          const pulse = .9 + Math.sin(now * .01 + x + y) * .1;
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha * (.2 + appear * .8)})`;
+          ctx.beginPath();
+          ctx.arc(startX + x * gap, startY + y * gap, dot * appear * pulse, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawCountdown(now) {
+      if (!sequenceStart || revealStart) return;
+      const elapsed = now - sequenceStart;
+      if (elapsed >= COUNTDOWN_DURATION) {
+        revealStart = now;
+        return;
+      }
+
+      const perDigit = COUNTDOWN_DURATION / 3;
+      const index = Math.min(2, Math.floor(elapsed / perDigit));
+      const num = 3 - index;
+      const progress = (elapsed - index * perDigit) / perDigit;
+      ctx.fillStyle = "rgba(2, 4, 12, .36)";
+      ctx.fillRect(0, 0, width, height);
+      drawDottedDigit(num, now, progress);
+    }
+
+    function drawReveal(now) {
+      if (!revealStart) return;
+      const elapsed = now - revealStart;
+
+      if (elapsed < MESSAGE_DELAY) return;
+
+      const messageElapsed = elapsed - MESSAGE_DELAY;
+      const finalStart = messages.length * MESSAGE_DURATION;
+      if (messageElapsed >= finalStart) {
+        const finalElapsed = messageElapsed - finalStart;
+        drawBigHeart(now, finalElapsed);
+        return;
+      }
+
+      const itemIndex = Math.floor(messageElapsed / MESSAGE_DURATION);
+      const local = messageElapsed - itemIndex * MESSAGE_DURATION;
+      const line = messages[itemIndex];
+      const fadeIn = easeOut(local / 460);
+      const fadeOut = 1 - easeInOut((local - 1740) / 520);
+      const alpha = clamp(Math.min(fadeIn, fadeOut), 0, 1);
+      if (alpha <= 0) return;
+      const lift = (1 - fadeIn) * 28 - (1 - fadeOut) * 24;
+      const scale = .92 + fadeIn * .1 + (1 - fadeOut) * .06;
+
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.globalCompositeOperation = "source-over";
+      const maxTextWidth = Math.min(width * .76, height * .86, heartScale * 29);
+      const fontSize = fitFontSize(line, maxTextWidth);
+      const y = height * .47 + lift;
+      ctx.translate(width / 2, y);
+      ctx.scale(scale, scale);
+      ctx.translate(-width / 2, -y);
+      ctx.font = `${line.weight} ${fontSize}px "PingFang SC", "Microsoft YaHei", "SF Pro Display", sans-serif`;
+      ctx.fillStyle = `rgba(248, 252, 255, ${alpha})`;
+      ctx.shadowColor = "rgba(100, 205, 255, .95)";
+      ctx.shadowBlur = 18;
+      wrapText(line.text, width / 2, y, maxTextWidth, fontSize * 1.25);
+
+      ctx.font = `500 ${Math.min(15, Math.max(11, width / 42))}px "SF Pro Display", "PingFang SC", sans-serif`;
+      ctx.fillStyle = `rgba(145, 218, 255, ${alpha * .42})`;
+      ctx.shadowBlur = 10;
+      ctx.fillText("\u4e3a\u4f60\u4eae\u8d77\u7684\u84dd\u8272\u661f\u6cb3", width / 2, height * .69);
+      ctx.restore();
+    }
+
+    function fitFontSize(line, maxWidth) {
+      let size = Math.min(width * line.size, height * line.size * 1.45, height * .125);
+      ctx.font = `${line.weight} ${size}px "PingFang SC", "Microsoft YaHei", "SF Pro Display", sans-serif`;
+      while (size > 18 && ctx.measureText(line.text).width > maxWidth) {
+        size *= .92;
+        ctx.font = `${line.weight} ${size}px "PingFang SC", "Microsoft YaHei", "SF Pro Display", sans-serif`;
+      }
+      return size;
+    }
+
+    function drawBigHeart(now, elapsed) {
+      const appear = easeOut(elapsed / 1000);
+      const beatPhase = (now % 1180) / 1180;
+      const firstBeat = Math.exp(-Math.pow((beatPhase - .08) / .055, 2)) * .08;
+      const secondBeat = Math.exp(-Math.pow((beatPhase - .22) / .07, 2)) * .045;
+      const breathe = 1 + appear * (firstBeat + secondBeat);
+      const scale = appear * breathe;
+      if (scale <= 0) return;
+
+      const centerX = width / 2;
+      const centerY = height * .46;
+      const size = Math.min(width, height) * .024 * scale;
+
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.scale(scale, scale);
+      ctx.translate(-centerX, -centerY);
+      ctx.globalCompositeOperation = "lighter";
+
+      const fill = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, size * 18);
+      fill.addColorStop(0, `rgba(85, 205, 255, ${.16 + appear * .08})`);
+      fill.addColorStop(.5, "rgba(45, 150, 255, .1)");
+      fill.addColorStop(1, "rgba(45, 150, 255, 0)");
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, size * 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineWidth = Math.max(1.2, size * .14);
+      ctx.strokeStyle = `rgba(120, 218, 255, ${.5 + appear * .18 + Math.sin(now * .004) * .08})`;
+      ctx.shadowColor = "rgba(82, 200, 255, .95)";
+      ctx.shadowBlur = 18 + (firstBeat + secondBeat) * 80;
+      ctx.beginPath();
+      for (let i = 0; i < HEART_POINTS.length; i += 1) {
+        const point = HEART_POINTS[i];
+        const px = centerX + point.x * size;
+        const py = centerY - point.y * size;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function wrapText(text, x, y, maxWidth, lineHeight) {
+      const key = `${ctx.font}|${text}|${Math.round(maxWidth)}`;
+      if (key !== textCacheKey) {
+        const chars = Array.from(text);
+        let line = "";
+        textCacheLines = [];
+        for (const char of chars) {
+          const test = line + char;
+          if (ctx.measureText(test).width > maxWidth && line) {
+            textCacheLines.push(line);
+            line = char;
+          } else {
+            line = test;
+          }
+        }
+        textCacheLines.push(line);
+        textCacheKey = key;
+      }
+      const startY = y - (textCacheLines.length - 1) * lineHeight / 2;
+      for (let i = 0; i < textCacheLines.length; i += 1) {
+        ctx.fillText(textCacheLines[i], x, startY + i * lineHeight);
+      }
+    }
+
+    function animate(now) {
+      drawBackground(now);
+      drawRain(now);
+      drawHeart(now);
+      drawCountdown(now);
+      drawReveal(now);
+      requestAnimationFrame(animate);
+    }
+
+    function startSequence() {
+      document.body.classList.add("started");
+      if (!sequenceStart && !revealStart) {
+        sequenceStart = performance.now();
+      }
+    }
+
+    window.addEventListener("resize", resize);
+    window.addEventListener("pointerdown", startSequence, { passive: true });
+
+    resize();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
